@@ -28,7 +28,7 @@ Format → render path:
 |---|---|---|
 | `.psd` | resource 1036 embedded JPEG thumb (RGB; 1033 = old BGR) | flattened composite |
 | `.psb` | same (Image Resources section layout identical to PSD) | composite (RLE counts widen to 4 bytes) |
-| `.ai` (PDF-style) | pdfium page-1 render | — |
+| `.ai` (PDF-style) | pdfium page-1 render; XMP `xmpGImg` JPEG when page 1 is Illustrator's "saved without PDF content" notice (detected by structure, the text is localized) | — |
 | `.ai` (EPS-style) | DOS-EPS TIFF → `%AI_Thumbnail` → XMP `xmpGImg` JPEG | Ghostscript subprocess |
 | `.eps` | DOS-EPS embedded TIFF preview → XMP `xmpGImg` JPEG | Ghostscript subprocess |
 | `.svg` | resvg/usvg (external hrefs disabled, dims capped) | — |

@@ -323,6 +323,85 @@ fn pdf_render_skipped_without_dll() {
     assert_eq!(img.rgba.len(), (img.width * img.height * 4) as usize);
 }
 
+/// Build a one-page PDF that stamps the form `form_ops` in a 2×4 grid, followed
+/// by an XMP packet holding `xmp_jpeg` (when given). `page_ops` is appended to
+/// the page content.
+fn build_stamped_form_pdf(form_ops: &str, page_ops: &str, xmp_jpeg: Option<&[u8]>) -> Vec<u8> {
+    use base64::Engine;
+
+    let mut content = String::new();
+    for i in 0..8 {
+        content += &format!("q 1 0 0 1 {} {} cm /Fm0 Do Q\n", 50 + (i % 2) * 250, 50 + (i / 2) * 180);
+    }
+    content += page_ops;
+    let xmp = xmp_jpeg.map_or(String::new(), |j| {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(j);
+        format!("<xmpGImg:image>{b64}</xmpGImg:image>")
+    });
+    let objects = [
+        "<</Type/Catalog/Pages 2 0 R/Metadata 7 0 R>>".to_owned(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_owned(),
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R\
+         /Resources<</XObject<</Fm0 5 0 R>>>>>>"
+            .to_owned(),
+        format!("<</Length {}>>stream\n{content}\nendstream", content.len()),
+        format!(
+            "<</Type/XObject/Subtype/Form/BBox[0 0 200 150]\
+             /Resources<</Font<</F0 6 0 R>>>>/Length {}>>stream\n{form_ops}\nendstream",
+            form_ops.len()
+        ),
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".to_owned(),
+        format!("<</Type/Metadata/Subtype/XML/Length {}>>stream\n{xmp}\nendstream", xmp.len()),
+    ];
+
+    let mut out = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out += &format!("{} 0 obj\n{body}\nendobj\n", i + 1);
+    }
+    let xref = out.len();
+    out += &format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    for o in offsets {
+        out += &format!("{o:010} 00000 n \n");
+    }
+    out += &format!(
+        "trailer<</Size {}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF",
+        objects.len() + 1
+    );
+    out.into_bytes()
+}
+
+/// Centre pixel is the red of the XMP JPEG fixture (not page white/black text).
+fn shows_xmp_thumbnail(pdf: &[u8]) -> bool {
+    let img = decode_thumbnail(pdf, Ext::Ai, 64).expect("PDF decode");
+    let c = &img.rgba[(32 * 64 + 32) * 4..][..3];
+    c[0] > 150 && c[1] < 100 && c[2] < 100
+}
+
+#[test]
+fn ai_without_pdf_content_uses_xmp_thumbnail() {
+    let dir = std::env::var("PDFIUM_DLL_PATH")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../third_party/bin").into());
+    if let Err(e) = ai_psd_thumbnails_core::pdf::init(&dir) {
+        eprintln!("pdfium init failed ({e}); skipping PDFium test");
+        return;
+    }
+
+    let text = "BT /F0 12 Tf 0 100 Td (Localized notice) Tj 0 -14 Td (second line) Tj ET";
+    let jpeg = Some(RED_2X2_JPEG);
+
+    // Placeholder page: the wording is irrelevant, the XMP thumbnail wins.
+    assert!(shows_xmp_thumbnail(&build_stamped_form_pdf(text, "", jpeg)));
+    // Without an XMP thumbnail the page itself is still rendered.
+    assert!(!shows_xmp_thumbnail(&build_stamped_form_pdf(text, "", None)));
+    // Real artwork must keep the pdfium render: a path beside the forms…
+    assert!(!shows_xmp_thumbnail(&build_stamped_form_pdf(text, "0 0 1 rg 0 0 9 9 re f", jpeg)));
+    // …or a path inside them.
+    let with_path = format!("{text} 0 0 1 rg 0 0 9 9 re f");
+    assert!(!shows_xmp_thumbnail(&build_stamped_form_pdf(&with_path, "", jpeg)));
+}
+
 // ── render.rs unit tests (exercise via decode_thumbnail) ─────────────────────
 
 #[test]
