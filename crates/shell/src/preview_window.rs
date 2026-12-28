@@ -25,8 +25,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetWindowLongPtrW,
     RegisterClassW, SetWindowLongPtrW, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-    GWLP_USERDATA, HCURSOR, HMENU, IDC_ARROW, WINDOW_EX_STYLE, WM_NCCREATE, WM_NCDESTROY,
-    WM_PAINT, WM_SIZE, WNDCLASSW, WS_CHILD, WS_VISIBLE,
+    GWLP_USERDATA, HCURSOR, HMENU, IDC_ARROW, WM_NCCREATE, WM_NCDESTROY,
+    WM_PAINT, WM_SIZE, WNDCLASSW, WS_CHILD, WS_EX_NOPARENTNOTIFY, WS_VISIBLE,
 };
 use windows::Win32::UI::WindowsAndMessaging::LoadCursorW;
 
@@ -101,7 +101,11 @@ pub(crate) fn create_preview_child(
 
     let hwnd = unsafe {
         CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
+            // The parent belongs to another process (Explorer) while we run in
+            // prevhost. Without this style, creating/destroying the child sends
+            // WM_PARENTNOTIFY synchronously to the parent's thread and hangs
+            // DoPreview/Unload whenever that thread is not pumping messages.
+            WS_EX_NOPARENTNOTIFY,
             PCWSTR(class_name_wide.as_ptr()),
             PCWSTR::null(),
             WS_CHILD | WS_VISIBLE,
