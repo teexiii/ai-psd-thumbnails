@@ -24,7 +24,7 @@ cargo build --workspace --release
 .\installer\build-msi.ps1
 ```
 
-Output: `installer\ai-psd-thumbnails-0.4.0.msi`
+Output: `installer\ai-psd-thumbnails-0.4.1.msi`
 
 ## Selecting formats
 
@@ -46,13 +46,13 @@ UI's checkbox properties):
 
 ```powershell
 # Fresh install: all handlers except SVG
-msiexec /i ai-psd-thumbnails-0.4.0.msi /qn ADDLOCAL=ALL REMOVE=Handler_SVG
+msiexec /i ai-psd-thumbnails-0.4.1.msi /qn ADDLOCAL=ALL REMOVE=Handler_SVG
 
 # Fresh install: only PSD and PSB, with the required shared engine
-msiexec /i ai-psd-thumbnails-0.4.0.msi /qn ADDLOCAL=Complete,Handler_PSD,Handler_PSB
+msiexec /i ai-psd-thumbnails-0.4.1.msi /qn ADDLOCAL=Complete,Handler_PSD,Handler_PSB
 
 # Maintenance: remove SVG, keeping the other installed features
-msiexec /i ai-psd-thumbnails-0.4.0.msi /qn REMOVE=Handler_SVG
+msiexec /i ai-psd-thumbnails-0.4.1.msi /qn REMOVE=Handler_SVG
 ```
 
 Checkboxes are initialized after `CostFinalize`/`MigrateFeatureStates`, using
@@ -81,10 +81,10 @@ cleanup actions or broad key deletions are introduced here.
 ### Installer regression checks
 
 ```powershell
-.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.0.msi
+.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.1.msi
 # Optionally compare component/registry identities with the official old MSI:
-.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.0.msi -BaselineMsi .\ai-psd-thumbnails-0.3.0.msi
-wix msi validate .\installer\ai-psd-thumbnails-0.4.0.msi
+.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.1.msi -BaselineMsi .\ai-psd-thumbnails-0.3.0.msi
+wix msi validate .\installer\ai-psd-thumbnails-0.4.1.msi
 ```
 
 The regression script reads MSI tables and costs all 64 combinations with the
