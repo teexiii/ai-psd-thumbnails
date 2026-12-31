@@ -113,6 +113,20 @@ try {
         Assert ((Get-ComProperty $session 'FeatureRequestState' @($feature[0])) -eq 3) "Default feature absent: $($feature[0])"
     }
 } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($session) }
+# The registration guard restores keys from its own table: it must equal the MSI's.
+$guard = Join-Path ([IO.Path]::GetTempPath()) "registration-guard-$PID.exe"
+Copy-Item (Join-Path $PSScriptRoot 'payload\installer-ca.exe') $guard
+try { $guardRows = @(& $guard list-registration | Sort-Object) } finally { Remove-Item $guard }
+$msiRows = @(foreach ($row in $registry) {
+    if ($row[5] -eq 'CMP_InstallMarker') { continue }
+    $owner = @($membership | Where-Object { $_[1] -eq $row[5] })[0][0]
+    $key = if ($row[1] -eq '0') { "SOFTWARE\Classes\$($row[2])" } else { $row[2] }
+    "$owner|$key|$($row[3])|$($row[4])"
+}) | Sort-Object
+Assert (($guardRows -join "`n") -eq ($msiRows -join "`n")) "Registration guard table differs from the MSI Registry table:`n$(Compare-Object $msiRows $guardRows | Out-String)"
+foreach ($action in @(@('CA_InstallGuardTask','NOT REMOVE~="ALL"'), @('CA_RemoveGuardTask','REMOVE~="ALL"'))) {
+    Assert (@($execute | Where-Object { $_[0] -eq $action[0] -and $_[1] -eq $action[1] }).Count -eq 1) "Missing guard task action: $($action[0])"
+}
 if ($BaselineMsi) {
     $oldDb = $installer.OpenDatabase((Resolve-Path $BaselineMsi).Path, 0)
     $oldComponents = @(Get-Rows $oldDb 'Component')
@@ -128,4 +142,4 @@ if ($BaselineMsi) {
         Assert ($new.Count -eq 1 -and ($new[0] -join '|') -eq ($old -join '|')) "Existing registry row changed: $($old[0])"
     }
 }
-Write-Output 'PASS: MSI schema/ownership, six checkboxes, initialization sequence, 64 native component plans, default all-on, SVG removal, migration/removal sequencing, AI guard, optional baseline identity check.'
+Write-Output 'PASS: MSI schema/ownership, six checkboxes, initialization sequence, 64 native component plans, default all-on, SVG removal, migration/removal sequencing, AI guard, registration guard table, optional baseline identity check.'

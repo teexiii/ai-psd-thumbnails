@@ -56,7 +56,8 @@ After installing, thumbnails appear for newly viewed files. Files Explorer has a
 
 - Never changes the default program, ProgID, or OpenWith entry of any extension, everything registers under association-neutral `HKCR\SystemFileAssociations`.
 - Never loads Ghostscript in-process and never bundles it.
-- Uninstall removes only its own registry keys and files.
+- Repairs itself when a Windows feature update drops its thumbnail registration (a small scheduled task checks at startup and logon, and never replaces another app's handler).
+- Uninstall removes only its own registry keys, files and scheduled task.
 - Bonus: the installer detects a known SageThumbs leftover that hijacks `.ai` and restores `Adobe.Illustrator.28`.
 
 ## Build from source

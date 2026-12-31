@@ -24,7 +24,7 @@ cargo build --workspace --release
 .\installer\build-msi.ps1
 ```
 
-Output: `installer\ai-psd-thumbnails-0.4.1.msi`
+Output: `installer\ai-psd-thumbnails-0.4.2.msi`
 
 ## Selecting formats
 
@@ -46,13 +46,13 @@ UI's checkbox properties):
 
 ```powershell
 # Fresh install: all handlers except SVG
-msiexec /i ai-psd-thumbnails-0.4.1.msi /qn ADDLOCAL=ALL REMOVE=Handler_SVG
+msiexec /i ai-psd-thumbnails-0.4.2.msi /qn ADDLOCAL=ALL REMOVE=Handler_SVG
 
 # Fresh install: only PSD and PSB, with the required shared engine
-msiexec /i ai-psd-thumbnails-0.4.1.msi /qn ADDLOCAL=Complete,Handler_PSD,Handler_PSB
+msiexec /i ai-psd-thumbnails-0.4.2.msi /qn ADDLOCAL=Complete,Handler_PSD,Handler_PSB
 
 # Maintenance: remove SVG, keeping the other installed features
-msiexec /i ai-psd-thumbnails-0.4.1.msi /qn REMOVE=Handler_SVG
+msiexec /i ai-psd-thumbnails-0.4.2.msi /qn REMOVE=Handler_SVG
 ```
 
 Checkboxes are initialized after `CostFinalize`/`MigrateFeatureStates`, using
@@ -81,10 +81,10 @@ cleanup actions or broad key deletions are introduced here.
 ### Installer regression checks
 
 ```powershell
-.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.1.msi
+.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.2.msi
 # Optionally compare component/registry identities with the official old MSI:
-.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.1.msi -BaselineMsi .\ai-psd-thumbnails-0.3.0.msi
-wix msi validate .\installer\ai-psd-thumbnails-0.4.1.msi
+.\installer\test-msi.ps1 -Msi .\installer\ai-psd-thumbnails-0.4.2.msi -BaselineMsi .\ai-psd-thumbnails-0.3.0.msi
+wix msi validate .\installer\ai-psd-thumbnails-0.4.2.msi
 ```
 
 The regression script reads MSI tables and costs all 64 combinations with the
@@ -102,10 +102,21 @@ Windows VM, additionally verify:
   product/feature states on failed upgrade. Verify Explorer refresh after removal.
 - Interactive setup EXE reaches the checkbox page; silent setup stays silent.
 
+## Self-repair after Windows updates
+
+Windows feature updates can drop the `SystemFileAssociations` keys, after which
+Explorer shows app icons instead of thumbnails. The MSI creates the scheduled task
+`ai-psd-thumbnails registration guard` (SYSTEM, at startup and logon), which writes
+back missing values for the installed formats. It never replaces another provider's
+value and never re-enables a deselected format. Uninstall deletes the task.
+
+To test: delete an extension's ShellEx values, run the task, check that they return.
+
 ## What Gets Installed
 
 - `%ProgramFiles%\ai-psd-thumbnails\thumb_viewer.dll` — COM shell extension (thumbnail + preview)
 - `%ProgramFiles%\ai-psd-thumbnails\pdfium.dll` — bblanchon pdfium-binaries chromium/7763 win-x64
+- `%ProgramFiles%\ai-psd-thumbnails\registration-guard.exe` — run by the self-repair scheduled task
 
 ### Registry (per-machine HKLM/HKCR, declarative, clean rollback on uninstall)
 

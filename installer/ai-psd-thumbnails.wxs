@@ -10,7 +10,7 @@
   <Package
       Name="ai-psd-thumbnails"
       Manufacturer="ai-psd-thumbnails contributors"
-      Version="0.4.1"
+      Version="0.4.2"
       UpgradeCode="F4B5BFA4-F277-4D9A-B8C2-7EF38B0357B9"
       Language="1033"
       Codepage="1252"
@@ -41,6 +41,7 @@
       <!-- File components -->
       <ComponentRef Id="CMP_ThumbViewerDll" />
       <ComponentRef Id="CMP_PdfiumDll" />
+      <ComponentRef Id="CMP_RegistrationGuardExe" />
 
       <!-- Registry: CLSID-A (thumbnail provider) InprocServer32 -->
       <ComponentRef Id="CMP_RegClsidA_InprocServer32" />
@@ -138,7 +139,33 @@
         Impersonate="yes"
         Return="ignore" />
 
+    <!--
+      Registration guard task. Windows feature updates drop our
+      SystemFileAssociations keys, so Explorer stops calling the DLL. The task
+      restores missing keys at startup and logon.
+      Return="ignore": thumbnails still work on machines where the task cannot be
+      created. Rollback actions restore the previous task state.
+    -->
+    <CustomAction Id="CA_InstallGuardTask" BinaryRef="InstallerCaBin"
+        ExeCommand="install-guard-task &quot;[INSTALLFOLDER]registration-guard.exe&quot;"
+        Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CA_InstallGuardTaskRollback" BinaryRef="InstallerCaBin"
+        ExeCommand="remove-guard-task"
+        Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CA_RemoveGuardTask" BinaryRef="InstallerCaBin"
+        ExeCommand="remove-guard-task"
+        Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CA_RemoveGuardTaskRollback" BinaryRef="InstallerCaBin"
+        ExeCommand="install-guard-task &quot;[INSTALLFOLDER]registration-guard.exe&quot;"
+        Execute="rollback" Impersonate="no" Return="ignore" />
+
     <InstallExecuteSequence>
+      <!-- Remove the task before the registry keys and exe go away. -->
+      <Custom Action="CA_RemoveGuardTaskRollback" Before="CA_RemoveGuardTask" Condition="REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="CA_RemoveGuardTask" Before="RemoveRegistryValues" Condition="REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="CA_InstallGuardTaskRollback" Before="CA_InstallGuardTask" Condition="NOT Installed" />
+      <Custom Action="CA_InstallGuardTask" After="CA_RestoreAiProgId" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+
       <!--
         CA_RestoreAiProgId: deferred, elevated, after registry components are written
         (WriteRegistryValues) and before the transaction is finalised (InstallFinalize).
@@ -189,6 +216,15 @@
               KeyPath="yes" />
       </Component>
 
+      <!-- registration-guard.exe: same binary as the custom actions, run by the
+           scheduled task that restores registration dropped by Windows updates -->
+      <Component Id="CMP_RegistrationGuardExe" Guid="0E2C71D0-2B36-4270-A1AE-28C9DEFDDC7F">
+        <File Id="FILE_RegistrationGuardExe"
+              Name="registration-guard.exe"
+              Source="payload\installer-ca.exe"
+              KeyPath="yes" />
+      </Component>
+
     </ComponentGroup>
   </Fragment>
 
@@ -208,7 +244,7 @@
           Key="SOFTWARE\ai-psd-thumbnails"
           Name="Version"
           Type="string"
-          Value="0.4.1"
+          Value="0.4.2"
           KeyPath="yes" />
     </Component>
   </Fragment>
