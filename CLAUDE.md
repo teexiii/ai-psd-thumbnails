@@ -9,7 +9,7 @@ Windows Explorer thumbnail + preview-pane shell extension for `.ai .psd .psb .ep
 ```
 crates/core          ai-psd-thumbnails-core   — pure decode/render, NO Win32 (unit-testable)
 crates/shell         ai-psd-thumbnails-shell  — cdylib `thumb_viewer.dll`, COM in-proc server
-crates/installer-ca  installer-ca        — MSI custom-action exe (2 verbs, see Installer)
+crates/installer-ca  installer-ca        — MSI custom-action exe, also installed as registration-guard.exe
 installer/           WiX v4 authoring + build script
 scripts/             dev register/unregister/cache-clear (elevated PowerShell)
 third_party/bin/     pdfium.dll (bundled binary, see Pin below)
@@ -101,11 +101,17 @@ installer/build-msi.ps1       # assembles installer/payload/ + wix build → ai-
 - WiX **4.0.6** via `dotnet tool install --global wix --version 4.0.6` (WiX ≥5 needs .NET 8;
   this machine has .NET 6) + `wix extension add --global WixToolset.Util.wixext/4.0.6`.
 - Per-machine (HKLM, x64), MajorUpgrade enabled. Bundles `thumb_viewer.dll`, `pdfium.dll`,
-  `installer-ca.exe` into `Program Files\ai-psd-thumbnails\`.
+  `registration-guard.exe` (= `installer-ca.exe`) into `Program Files\ai-psd-thumbnails\`.
 - Custom actions (`installer-ca.exe`): `restore-ai-progid` (deferred, no-impersonate —
   restores `.ai` → `Adobe.Illustrator.28` if a SageThumbs leftover hijacked it) and
   `notify-assoc-changed` (commit, **impersonated** — `SHChangeNotify` from session 0 is a
   silent no-op).
+- Registration guard: Windows feature updates drop our `SystemFileAssociations` keys, and
+  without them Explorer never loads the DLL, so the DLL cannot repair itself. The SYSTEM task
+  `ai-psd-thumbnails registration guard` (startup + logon) runs
+  `registration-guard.exe restore-registration`: it writes back only missing values, only for
+  installed `Handler_*` features. When a registry row changes, update both
+  `registry-shellex.wxs` and `registration_guard.rs`; `test-msi.ps1` fails if they differ.
 - Uninstall removes only our keys (declarative components). Install testing requires elevation:
   see `installer/README.md` for the manual test matrix.
 

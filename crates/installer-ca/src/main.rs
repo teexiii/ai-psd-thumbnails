@@ -11,11 +11,23 @@
 //!                          cache clear. Scheduled commit + impersonated (user
 //!                          session) so the broadcast reaches the running Explorer.
 //!
+//!   install-guard-task <exe> / remove-guard-task
+//!                        — create or delete the scheduled task that runs
+//!                          `<exe> restore-registration` at startup and logon.
+//!   restore-registration — write back shell registration that a Windows feature
+//!                          update dropped. See registration_guard.rs.
+//!   list-registration    — print the guarded registry rows (used by test-msi.ps1).
+//!
+//! The same binary is installed as registration-guard.exe for the scheduled task.
+//!
 //! Exit codes: 0 = success, 1 = usage error, 2 = action failed.
 //! MSI logging: writes to stdout; MSI log captures stdout from deferred CAs.
 
+mod registration_guard;
+
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
+use std::path::Path;
 use std::process;
 
 use windows::core::PCWSTR;
@@ -30,7 +42,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: installer-ca <verb>");
-        eprintln!("verbs: restore-ai-progid | notify-assoc-changed");
+        eprintln!("verbs: restore-ai-progid | notify-assoc-changed | install-guard-task <exe> | remove-guard-task | restore-registration | list-registration");
         process::exit(1);
     }
 
@@ -44,10 +56,31 @@ fn main() {
         "notify-assoc-changed" => {
             notify_assoc_changed();
         }
+        "install-guard-task" => {
+            let Some(exe) = args.get(2) else {
+                eprintln!("usage: installer-ca install-guard-task <exe>");
+                process::exit(1);
+            };
+            exit_on_error("install-guard-task", registration_guard::install_task(Path::new(exe)));
+        }
+        "remove-guard-task" => {
+            exit_on_error("remove-guard-task", registration_guard::remove_task());
+        }
+        "restore-registration" => {
+            exit_on_error("restore-registration", registration_guard::restore());
+        }
+        "list-registration" => registration_guard::list(),
         other => {
             eprintln!("unknown verb: {other}");
             process::exit(1);
         }
+    }
+}
+
+fn exit_on_error(verb: &str, result: Result<(), Box<dyn std::error::Error>>) {
+    if let Err(e) = result {
+        eprintln!("{verb} failed: {e}");
+        process::exit(2);
     }
 }
 
